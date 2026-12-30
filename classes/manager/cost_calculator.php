@@ -54,7 +54,8 @@ class cost_calculator {
      * @return string
      */
     public static function default_pricing(): string {
-        return "gpt-4o-mini-tts, 10.00\n"
+        return google_client::MODEL . ", 30.00\n"
+            . "gpt-4o-mini-tts, 10.00\n"
             . "tts-1, 15.00\n"
             . "tts-1-hd, 30.00";
     }

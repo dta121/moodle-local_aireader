@@ -31,6 +31,7 @@ use local_aireader\manager\id3_writer;
 use local_aireader\manager\openai_client;
 use local_aireader\manager\openai_translator;
 use local_aireader\manager\s3_storage;
+use local_aireader\manager\speech;
 use local_aireader\manager\storage;
 use local_aireader\manager\translation_manager;
 use local_aireader\manager\tts_splitter;
@@ -140,6 +141,10 @@ class generate_audio extends adhoc_task {
                 return;
             }
 
+            // Before translating: a language this model has no voice for would
+            // otherwise cost a translation that nothing can read aloud.
+            speech::assert_language((string)$asset->model, (string)$asset->lang);
+
             // Translate before TTS when the asset's language doesn't match the site source.
             global $CFG;
             $sourcelang = (string)($CFG->lang ?? 'en');
@@ -173,7 +178,7 @@ class generate_audio extends adhoc_task {
             $instructions = (string)(get_config('local_aireader', 'narration_prompt')
                 ?: get_string('default_prompt', 'local_aireader'));
 
-            $client = new openai_client();
+            $synthesize = speech::synthesizer($asset, $instructions);
             $audio = '';
             foreach ($chunks as $i => $chunk) {
                 mtrace("local_aireader: asset {$asset->id} chunk " . ($i + 1) . '/' . count($chunks));
@@ -181,9 +186,7 @@ class generate_audio extends adhoc_task {
                 // content, so let the endpoint be the authority: if it rejects
                 // the chunk as too long, split it and retry the pieces.
                 $audio .= tts_splitter::synthesize_split(
-                    static function (string $piece) use ($client, $asset, $instructions): string {
-                        return $client->synthesize($piece, $asset->model, $asset->voice, $instructions);
-                    },
+                    $synthesize,
                     $chunk,
                     $chunksize
                 );
@@ -201,6 +204,9 @@ class generate_audio extends adhoc_task {
                 null,
                 \core_text::strlen($narrationtext)
             );
+            // The page has a recording from the current model now, so one kept
+            // from an earlier model is no longer needed.
+            asset_manager::retire_other_models($asset);
             mtrace("local_aireader: asset {$asset->id} generated ({$file->get_filesize()} bytes)");
 
             // Chain Whisper alignment as a separate task so the audio is

@@ -81,7 +81,10 @@ The plugin is CI-tested on every push against:
 
 You'll also need:
 
-- **An OpenAI account and API key** — see *Getting an OpenAI API key* below.
+- **A Google Cloud API key** for narration — see *Getting a Google API key*
+  below.
+- *(Optional)* **An OpenAI account and API key** for translation and karaoke
+  highlighting — see *Getting an OpenAI API key* below.
 - **Moodle cron running** — audio is generated in the background, not
   while a learner is staring at the page.
 - **Outbound HTTPS** from the Moodle server to your API endpoint.
@@ -89,11 +92,39 @@ You'll also need:
   and a server IAM role or other server-managed AWS credentials. See
   [S3 storage setup](docs/s3-storage.md).
 
+## Getting a Google API key
+
+New narration is spoken by Google's Chirp 3 HD voices when **TTS model** is
+`chirp3-hd`, the default for new installs.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), pick a
+   project with billing turned on and enable the **Cloud Text-to-Speech API**.
+2. Under **APIs & Services → Credentials**, create an API key and restrict it
+   to the Cloud Text-to-Speech API.
+3. Paste it into *Site administration → Plugins → Local plugins →
+   AI Reader → Google API key*.
+
+### Moving an existing site from OpenAI voices
+
+OpenAI shuts down `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` on **6 January
+2027**. Existing recordings keep playing after that, but new ones fail until
+you add a Google API key and set **TTS model** to `chirp3-hd`.
+
+- **Nothing is recorded again because of the switch.** A page keeps its audio
+  until its text changes or someone clicks Regenerate.
+- **Voices keep their names in the player** and are spoken by a similar Google
+  voice, so new narration sounds different from older recordings.
+- **Some languages have no Chirp 3 HD voice:** Afrikaans, Armenian,
+  Azerbaijani, Belarusian, Bosnian, Catalan, Galician, Icelandic, Kazakh,
+  Macedonian, Malay, Maori, Nepali, Persian, Tagalog and Welsh. Their existing
+  audio still plays, but new audio can't be made.
+- **The narration style prompt is not used.** These voices don't take one.
+
 ## Getting an OpenAI API key
 
-This plugin uses OpenAI for three things: text-to-speech, translation
-(optional), and Whisper alignment for the karaoke highlighting (optional).
-All three are paid API services, billed to your OpenAI account by usage —
+This plugin uses OpenAI for translation (optional) and Whisper alignment for
+the karaoke highlighting (optional), and for narration on sites that still use
+an OpenAI speech model. All are paid API services, billed to your OpenAI account by usage —
 **there is no free tier the plugin can rely on**.
 
 To set up an account:
@@ -107,7 +138,7 @@ To set up an account:
 4. Paste it into *Site administration → Plugins → Local plugins →
    AI Reader → OpenAI API key*.
 
-The same key is reused for TTS, translation, and Whisper unless you
+The same key is reused for OpenAI speech, translation, and Whisper unless you
 override the endpoint settings to point at a proxy.
 
 The plugin works with any OpenAI-API-compatible gateway as well (Azure
@@ -126,7 +157,9 @@ HTTPS; loopback, private, and link-local addresses are blocked.
 3. Open *Site administration → Plugins → Local plugins → AI Reader* and
    fill in:
 
-   - **OpenAI API key** — your `sk-…` key.
+   - **Google API key** — for narration.
+   - *(Optional)* **OpenAI API key** — your `sk-…` key, for translation and
+     highlighting.
    - **Default voice** and **TTS model** (defaults work for most sites).
    - *(Optional)* **Voices offered to learners** — tick extra voices to give
      learners a voice picker on the player.
@@ -183,8 +216,9 @@ audio, ~$3) prevents any single page from going wild.
 
 ## Privacy
 
-The plugin sends **cleaned activity text** to the configured OpenAI
-endpoint for narration and (optionally) translation. **No user
+The plugin sends **cleaned activity text** to Google Cloud or the
+configured OpenAI endpoint for narration, and to the OpenAI endpoint for
+(optional) translation. **No user
 identifiers — names, emails, IDs — are sent.**
 
 When optional S3 storage is enabled, generated narration audio is also

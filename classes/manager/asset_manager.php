@@ -200,6 +200,15 @@ class asset_manager {
     }
 
     /**
+     * The TTS model new recordings are made with.
+     *
+     * @return string Model id.
+     */
+    public static function configured_model(): string {
+        return trim((string)get_config('local_aireader', 'model')) ?: google_client::MODEL;
+    }
+
+    /**
      * Compute the canonical source hash for the (cm, chapter, voice, model, lang) variant.
      *
      * @param string $module Module name.
@@ -280,6 +289,95 @@ class asset_manager {
               ORDER BY timemodified DESC";
         $rows = $DB->get_records_sql($sql, $params, 0, 1);
         return $rows ? reset($rows) : null;
+    }
+
+    /**
+     * A finished recording of exactly this text, made by a different TTS model.
+     *
+     * The model id is part of an asset's identity, so changing the setting would
+     * otherwise orphan every recording on the site and pay to make each one
+     * again the next time its page is opened. A recording does not get worse
+     * because the model that made it was replaced (or shut down), so it stays in
+     * use until the text changes or someone regenerates it.
+     *
+     * Rows marked stale count too: saving an activity marks them without looking
+     * at the text. One whose text still matches is put back to ready.
+     *
+     * @param string $module Module name.
+     * @param int $cmid Course module id.
+     * @param int|null $chapterid Book chapter id, or null for non-book modules.
+     * @param string $lang Language code.
+     * @param string $voice Voice id.
+     * @param string $model The model now configured.
+     * @param string $cleantext Extracted narration-ready text.
+     * @return \stdClass|null
+     */
+    public static function find_from_other_model(
+        string $module,
+        int $cmid,
+        ?int $chapterid,
+        string $lang,
+        string $voice,
+        string $model,
+        string $cleantext
+    ): ?\stdClass {
+        global $DB;
+        $rows = $DB->get_records_select(
+            'local_aireader_asset',
+            'cmid = :cmid AND chapterid = :chapterid AND lang = :lang AND voice = :voice AND model <> :model
+                AND status IN (:ready, :stale) AND lastgenerated IS NOT NULL',
+            [
+                'cmid'      => $cmid,
+                'chapterid' => self::normalise_chapterid($chapterid),
+                'lang'      => $lang,
+                'voice'     => $voice,
+                'model'     => $model,
+                'ready'     => self::STATUS_READY,
+                'stale'     => self::STATUS_STALE,
+            ],
+            'lastgenerated DESC, id DESC'
+        );
+        foreach ($rows as $row) {
+            $hash = self::compute_hash($module, $cmid, $chapterid, $lang, $voice, (string)$row->model, $cleantext);
+            if ($hash !== $row->sourcehash || !storage::get_audio_url($row)) {
+                continue;
+            }
+            $row->lastrequested = time();
+            $row->status = self::STATUS_READY;
+            $DB->update_record('local_aireader_asset', (object)[
+                'id'            => $row->id,
+                'status'        => $row->status,
+                'lastrequested' => $row->lastrequested,
+            ]);
+            return $row;
+        }
+        return null;
+    }
+
+    /**
+     * Mark other models' recordings of the same narration stale.
+     *
+     * Called once the current model has a recording. Without it both would stay
+     * ready, and a course download would contain the page twice. The normal
+     * stale clean-up deletes them after its retention period.
+     *
+     * @param \stdClass $asset The asset that has just been generated.
+     */
+    public static function retire_other_models(\stdClass $asset): void {
+        global $DB;
+        $select = 'cmid = :cmid AND chapterid = :chapterid AND lang = :lang AND voice = :voice
+            AND model <> :model AND status = :ready';
+        $params = [
+            'cmid'      => (int)$asset->cmid,
+            'chapterid' => (int)$asset->chapterid,
+            'lang'      => (string)$asset->lang,
+            'voice'     => (string)$asset->voice,
+            'model'     => (string)$asset->model,
+            'ready'     => self::STATUS_READY,
+        ];
+        // The timestamp first: retention counts from now, not from when it was made.
+        $DB->set_field_select('local_aireader_asset', 'timemodified', time(), $select, $params);
+        $DB->set_field_select('local_aireader_asset', 'status', self::STATUS_STALE, $select, $params);
     }
 
     /**
@@ -657,11 +755,16 @@ class asset_manager {
     /**
      * Queue a regeneration task for every asset attached to a course module.
      *
+     * Only the configured model's assets: another model's cannot be brought up
+     * to date, and once that model is shut down asking would fail and mark a
+     * recording that still plays as broken.
+     *
      * @param int $cmid
      */
     public static function queue_regeneration_for_cm(int $cmid): void {
         global $DB;
-        $rows = $DB->get_records('local_aireader_asset', ['cmid' => $cmid], '', 'id');
+        $model = self::configured_model();
+        $rows = $DB->get_records('local_aireader_asset', ['cmid' => $cmid, 'model' => $model], '', 'id');
         foreach ($rows as $row) {
             self::queue_generation((int)$row->id);
         }
@@ -695,7 +798,7 @@ class asset_manager {
         }
         $sourcelang = (string)($CFG->lang ?? 'en');
         $voice = (string)(get_config('local_aireader', 'voice') ?: 'marin');
-        $model = (string)(get_config('local_aireader', 'model') ?: 'gpt-4o-mini-tts');
+        $model = self::configured_model();
         $context = \context_module::instance($cmid);
 
         // Determine the set of (cmid, chapterid) tuples to seed.

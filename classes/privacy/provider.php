@@ -116,6 +116,15 @@ class provider implements
         );
 
         $collection->add_external_location_link(
+            'google',
+            [
+                'text' => 'privacy:metadata:google:text',
+                'lang' => 'privacy:metadata:google:lang',
+            ],
+            'privacy:metadata:google'
+        );
+
+        $collection->add_external_location_link(
             's3',
             [
                 'audio' => 'privacy:metadata:s3:audio',
