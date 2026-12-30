@@ -88,11 +88,18 @@ if ($hassiteconfig) {
         ''
     ));
 
+    $settings->add(new admin_setting_configpasswordunmask(
+        'local_aireader/google_api_key',
+        get_string('setting_googleapikey', 'local_aireader'),
+        get_string('setting_googleapikey_desc', 'local_aireader'),
+        ''
+    ));
+
     $settings->add(new admin_setting_configtext(
         'local_aireader/model',
         get_string('setting_model', 'local_aireader'),
         get_string('setting_model_desc', 'local_aireader'),
-        'gpt-4o-mini-tts',
+        \local_aireader\manager\google_client::MODEL,
         PARAM_TEXT
     ));
 

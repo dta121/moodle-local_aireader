@@ -114,7 +114,11 @@ class hook_callbacks {
         }
 
         $enabled = (bool)get_config('local_aireader', 'enabled');
-        $apikey = trim((string)get_config('local_aireader', 'openai_api_key')) !== '';
+        // The key that matters is the one the chosen speech model uses.
+        $keyname = \local_aireader\manager\speech::is_google(asset_manager::configured_model())
+            ? 'google_api_key'
+            : 'openai_api_key';
+        $apikey = trim((string)get_config('local_aireader', $keyname)) !== '';
         $langcount = count(\local_aireader\manager\asset_manager::enabled_languages());
         $alignment = (bool)get_config('local_aireader', 'enable_alignment');
         $chips = [

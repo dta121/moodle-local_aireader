@@ -29,6 +29,7 @@ use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
 use local_aireader\manager\asset_manager;
+use local_aireader\manager\content_extractor;
 
 /**
  * Web service: mark any current asset stale and queue a fresh generation.
@@ -123,7 +124,7 @@ class request_regen extends external_api {
         // which turn narration off for everyone.
         asset_manager::assert_narration_available($params['module'], (int)$cm->id, $chapterid ?? 0, $context);
 
-        $model = (string)(get_config('local_aireader', 'model') ?: 'gpt-4o-mini-tts');
+        $model = asset_manager::configured_model();
 
         $existing = asset_manager::find_current(
             (int)$cm->id,
@@ -132,6 +133,43 @@ class request_regen extends external_api {
             $voice,
             $model
         );
+
+        // The page may be playing a recording kept from an earlier model. Give
+        // the configured model a row of its own, so Regenerate replaces it.
+        if (!$existing) {
+            $text = content_extractor::extract($params['module'], (int)$cm->id, $chapterid)['text'];
+            $kept = asset_manager::find_from_other_model(
+                $params['module'],
+                (int)$cm->id,
+                $chapterid,
+                $params['lang'],
+                $voice,
+                $model,
+                $text
+            );
+            if ($kept) {
+                [$existing] = asset_manager::ensure_row([
+                    'courseid'   => (int)$course->id,
+                    'cmid'       => (int)$cm->id,
+                    'contextid'  => (int)$context->id,
+                    'module'     => $params['module'],
+                    'instanceid' => (int)$cm->instance,
+                    'chapterid'  => $chapterid,
+                    'lang'       => $params['lang'],
+                    'voice'      => $voice,
+                    'model'      => $model,
+                    'sourcehash' => asset_manager::compute_hash(
+                        $params['module'],
+                        (int)$cm->id,
+                        $chapterid,
+                        $params['lang'],
+                        $voice,
+                        $model,
+                        $text
+                    ),
+                ]);
+            }
+        }
 
         if ($existing) {
             // Status first, task second. A task row is runnable the moment it

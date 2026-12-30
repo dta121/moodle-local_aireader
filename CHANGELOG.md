@@ -4,6 +4,33 @@ All notable changes to `local_aireader` are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] — 2026-12-30
+
+### Added
+
+- **Google Chirp 3 HD voices.** Set **TTS model** to `chirp3-hd` and add a
+  Google API key to make new narration with Google Cloud Text-to-Speech.
+  OpenAI shuts down `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` on 6 January
+  2027, and its replacement works only over a live WebSocket session. The
+  plugin's voice names stay the same and map to similar Google voices. This is
+  the default for new installs; upgraded sites keep their current model until
+  an admin changes it.
+
+### Changed
+
+- **Changing the TTS model no longer orphans existing audio.** The model is
+  part of each recording's identity, so a change used to record every page
+  again on its next view. A recording from an earlier model is now used until
+  the page's text changes or someone clicks Regenerate. Once the current model
+  has a recording, the older one is retired so downloads don't include both.
+- A language the model cannot speak is refused before its translation is paid
+  for.
+
+### Notes
+
+- Sixteen languages in the picker have no Chirp 3 HD voice. See the README.
+- Translation and Whisper alignment still use OpenAI.
+
 ## [1.9.0] — 2026-10-02
 
 ### Added

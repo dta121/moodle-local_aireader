@@ -545,5 +545,16 @@ function xmldb_local_aireader_upgrade(int $oldversion): bool {
         upgrade_plugin_savepoint(true, 2026100301, 'local', 'aireader');
     }
 
+    if ($oldversion < 2026123000) {
+        // The saved price list has no line for the new Google voices, which
+        // would leave their cost blank. Add one; the model itself is left alone,
+        // because switching needs a Google API key only an admin can supply.
+        $pricing = (string)get_config('local_aireader', 'pricing');
+        if (trim($pricing) !== '' && !preg_match('/^\s*chirp3-hd\s*,/mi', $pricing)) {
+            set_config('pricing', rtrim($pricing) . "\nchirp3-hd, 30.00", 'local_aireader');
+        }
+        upgrade_plugin_savepoint(true, 2026123000, 'local', 'aireader');
+    }
+
     return true;
 }

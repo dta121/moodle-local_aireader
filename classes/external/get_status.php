@@ -146,7 +146,7 @@ class get_status extends external_api {
         // must not trust that the client stayed inside the UI.
         asset_manager::assert_narration_available($params['module'], (int)$cm->id, $chapterid ?? 0, $context);
 
-        $model = (string)(get_config('local_aireader', 'model') ?: 'gpt-4o-mini-tts');
+        $model = asset_manager::configured_model();
 
         $extracted = content_extractor::extract($params['module'], (int)$cm->id, $chapterid);
         $hash = asset_manager::compute_hash(
@@ -159,7 +159,22 @@ class get_status extends external_api {
             $extracted['text']
         );
 
-        [$asset, $matched] = asset_manager::ensure_row([
+        // The configured model's recording comes first, including one still being
+        // made. If it has none for this text, or could not make one, a recording
+        // kept from an earlier model is better than silence.
+        $current = asset_manager::find_current((int)$cm->id, $chapterid, $params['lang'], $voice, $model);
+        $usecurrent = $current && $current->sourcehash === $hash && $current->status !== asset_manager::STATUS_ERROR;
+        $kept = $usecurrent ? null : asset_manager::find_from_other_model(
+            $params['module'],
+            (int)$cm->id,
+            $chapterid,
+            $params['lang'],
+            $voice,
+            $model,
+            $extracted['text']
+        );
+
+        [$asset, $matched] = $kept ? [$kept, true] : asset_manager::ensure_row([
             'courseid'    => (int)$course->id,
             'cmid'        => (int)$cm->id,
             'contextid'   => (int)$context->id,

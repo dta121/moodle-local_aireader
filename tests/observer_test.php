@@ -68,7 +68,7 @@ final class observer_test extends \advanced_testcase {
             'courseid' => $courseid, 'cmid' => $cmid,
             'contextid' => \context_module::instance($cmid)->id,
             'module' => 'page', 'instanceid' => 1, 'chapterid' => 0,
-            'lang' => 'en', 'voice' => 'marin', 'model' => 'gpt-4o-mini-tts',
+            'lang' => 'en', 'voice' => 'marin', 'model' => asset_manager::configured_model(),
             'sourcehash' => 'hash', 'status' => asset_manager::STATUS_READY,
             'failcount' => 0, 'alignfailcount' => 0,
             'timecreated' => time(), 'timemodified' => time(),
